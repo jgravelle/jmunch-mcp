@@ -109,6 +109,23 @@ client's SDK raises with the upstream message gone. Five sites did this. Use
 never a blanket 502, which makes a 429 throttle indistinguishable from an
 outage. `tests/gateway/test_streaming_errors.py` covers all four paths.
 
+## Handle-ification is by size, then by rows
+
+⚠ A payload over `threshold_tokens * 4` bytes becomes a handle **unless** it
+is a table of `sniffer.INLINE_MAX_ROWS` (50) rows or fewer (L-390, 2026-12-01).
+`sniffer.inline_by_rows` is the one rule; the proxy and the gateway each
+carry a copy of the routing code, so a new handle-ifying route must ask it
+too. MUNCH text counts as a table: its rows are CSV records whose first
+field is a one-character tag that its `__tables=` scalar declares.
+⚠ **`__tables` is QUOTED when a payload has two or more tables** (the joined
+value holds a comma), so it is read with `_iter_kv_tokens`, a copy of
+jcodemunch's own scalar tokenizer. A whitespace split dropped the first tag and
+let a 1,000-row table through inline. ⚠ The exemption also needs the content
+outside the rows to be 2 KB or less (`_INLINE_MAX_SIDE_BYTES`), and
+`inline_by_rows` never raises: a csv field over 131,072 characters raised out
+of the proxy and ended the session in review. A test that needs a tabular
+handle must build more than 50 rows.
+
 ## Definition of done
 
 A completed work item updates this file and `CHANGELOG.md` in the same step, not
