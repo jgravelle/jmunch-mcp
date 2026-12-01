@@ -24,7 +24,7 @@ def _tool_call(text: str, msg_id: int = 2) -> dict:
 def test_stats_track_handle_and_reuse(tmp_path):
     p = _make(tmp_path)
     p._pending[2] = "tools/call"
-    rows = [{"id": i, "name": f"n{i}"} for i in range(20)]
+    rows = [{"id": i, "name": f"n{i}"} for i in range(60)]  # over INLINE_MAX_ROWS (L-390)
     out = p._maybe_rewrite_response(_tool_call(json.dumps(rows)))
     handle_id = json.loads(out["result"]["content"][0]["text"])["result"]["handle"]
 
@@ -59,7 +59,7 @@ def test_expired_handle_does_not_count_as_reuse(tmp_path):
 def test_report_renders_required_fields(tmp_path):
     p = _make(tmp_path)
     p._pending[2] = "tools/call"
-    rows = [{"id": i, "title": f"issue number {i} with padding"} for i in range(30)]
+    rows = [{"id": i, "title": f"issue number {i} with padding"} for i in range(60)]
     p._maybe_rewrite_response(_tool_call(json.dumps(rows)))
     p.stats.finalize(p.tracker.total)
     output = p.stats.render()
@@ -80,7 +80,7 @@ def test_session_tokens_saved_is_delta(tmp_path):
     p.stats.tokens_saved_at_start = p.tracker.total  # 5000
 
     p._pending[2] = "tools/call"
-    rows = [{"id": i, "name": f"user_{i}"} for i in range(30)]
+    rows = [{"id": i, "name": f"user_{i}"} for i in range(60)]
     p._maybe_rewrite_response(_tool_call(json.dumps(rows)))
     p.stats.finalize(p.tracker.total)
 

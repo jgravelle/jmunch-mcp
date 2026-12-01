@@ -20,7 +20,7 @@ from ..backends.tabular import TabularBackend
 from ..backends.text import TextBackend
 from ..meta import SavingsTracker, envelope, timer_ms
 from ..registry import HandleRegistry
-from ..sniffer import Kind, classify, extract_rows
+from ..sniffer import Kind, classify, extract_rows, inline_by_rows
 
 log = logging.getLogger("jmunch.gateway.handleify")
 
@@ -49,6 +49,8 @@ def maybe_handleify(
     except json.JSONDecodeError:
         payload = text
         kind = Kind.TEXT
+    if inline_by_rows(payload, kind):
+        return None
 
     started = time.perf_counter_ns()
     backend: Any

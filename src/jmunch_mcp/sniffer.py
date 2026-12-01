@@ -2,10 +2,13 @@
 it to the right backend. Heuristic, cheap, and deliberately conservative —
 ambiguous shapes fall through to `UNKNOWN` (passthrough).
 
-Inputs are already-parsed JSON values. We never re-parse the raw bytes here.
+Inputs are already-parsed JSON values, except `table_row_count`, which also
+reads MUNCH text (the jcodemunch suite's compact wire format) as given.
 """
 from __future__ import annotations
 
+import csv
+import io
 from enum import Enum
 from typing import Any
 
@@ -76,6 +79,65 @@ def _unwrap_array(obj: dict[str, Any]) -> list[Any] | None:
     if len(array_fields) == 1:
         return array_fields[0]
     return None
+
+
+# (L-390) A table this short passes through inline whatever its byte size: a
+# handle saves only the rows the agent would otherwise skip, and a short table
+# is read whole either way. A 34-row jcodemunch `list_repos` (8,130 bytes of
+# MUNCH text) cost two extra calls to read through a handle.
+INLINE_MAX_ROWS = 50
+
+_MUNCH_HEADER = "#MUNCH/"
+
+
+def table_row_count(payload: Any) -> int | None:
+    """Rows in a tabular payload, or None when it is not a table.
+
+    Reads a JSON value (an array of row objects, or one wrapped in a dict) and
+    jcodemunch-suite MUNCH text, whose tables are CSV records tagged by the
+    one-character tags its `__tables=` scalar declares. A MUNCH payload that
+    declares no table, or whose tables hold no rows, is not a table.
+    """
+    if isinstance(payload, str):
+        return _munch_row_count(payload)
+    rows = extract_rows(payload)
+    return None if rows is None else len(rows)
+
+
+def inline_by_rows(payload: Any, kind: Kind) -> bool:
+    """True when a payload over the byte threshold is a table short enough to
+    pass through inline. The one rule both handle-ifying routes ask."""
+    if kind not in (Kind.TABULAR, Kind.TEXT):
+        return False
+    rows = table_row_count(payload)
+    return rows is not None and rows <= INLINE_MAX_ROWS
+
+
+def _munch_row_count(text: str) -> int | None:
+    if not text.startswith(_MUNCH_HEADER):
+        return None
+    sections = text.split("\n\n")
+    tags: set[str] = set()
+    body_start = None
+    for i, section in enumerate(sections[1:], start=1):
+        for token in section.split():
+            if token.startswith("__tables="):
+                for spec in token[len("__tables="):].split(","):
+                    tag = spec.split(":", 1)[0]
+                    if len(tag) == 1:
+                        tags.add(tag)
+                body_start = i + 1
+                break
+        if body_start is not None:
+            break
+    if not tags or body_start is None:
+        return None
+    count = 0
+    reader = csv.reader(io.StringIO("\n\n".join(sections[body_start:])))
+    for row in reader:
+        if row and row[0] in tags:
+            count += 1
+    return count or None
 
 
 def extract_rows(payload: Any) -> list[dict[str, Any]] | None:

@@ -34,7 +34,7 @@ from .config import Config
 from .meta import SavingsTracker, envelope, timer_ms
 from .metrics import MetricsDB
 from .registry import HandleRegistry
-from .sniffer import Kind, classify, extract_rows
+from .sniffer import Kind, classify, extract_rows, inline_by_rows
 from .stats import SessionStats
 from .backends.jsontree import JSONBackend
 from .backends.tabular import TabularBackend
@@ -378,6 +378,9 @@ class Proxy:
             # Non-JSON text blob above threshold → route to text backend.
             payload = text
             kind = Kind.TEXT
+        if inline_by_rows(payload, kind):
+            self.stats.record_passthrough()
+            return msg
         started = time.perf_counter_ns()
         backend: Any
         summary_detail: dict[str, Any] = {}

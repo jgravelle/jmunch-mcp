@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A table of 50 rows or fewer passes through inline, whatever its byte size.
+  A 34-row jcodemunch `list_repos` came back as a handle because its compact
+  text was 8,130 bytes against the 8,000-byte line, so reading 34 rows took two
+  more calls. A handle saves only the rows the agent would otherwise skip, and
+  a table this short is read whole either way. The rule counts rows in a JSON
+  array of row objects (bare or wrapped in a dict) and in MUNCH text, the
+  jcodemunch suite's compact format, whose tables its `__tables=` line
+  declares. It lives in `sniffer.inline_by_rows`, which the MCP proxy and the
+  gateway both ask. A longer table, a MUNCH payload with no rows, and other
+  text are unchanged. Six existing tests built their handles from 20 to 50
+  rows and now use 60.
+
 ## [0.2.4] — 2026-11-24
 
 ### Fixed

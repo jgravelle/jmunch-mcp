@@ -75,7 +75,7 @@ def test_large_tabular_becomes_handle(tmp_path):
     p._pending[2] = "tools/call"
     rows = [
         {"id": i, "state": "open" if i % 2 else "closed", "title": f"issue {i}"}
-        for i in range(50)
+        for i in range(60)  # over INLINE_MAX_ROWS: a shorter table passes inline (L-390)
     ]
     text = json.dumps(rows)
     assert len(text) > 100 * 4
@@ -90,14 +90,14 @@ def test_large_tabular_becomes_handle(tmp_path):
     assert inner["_meta"]["tokens_saved"] > 0
     assert inner["result"]["kind"] == "tabular"
     assert inner["result"]["handle"].startswith("h_")
-    assert inner["result"]["summary"]["row_count"] == 50
+    assert inner["result"]["summary"]["row_count"] == 60
     assert "_hint" in inner["result"]
 
 
 def test_handle_then_peek_roundtrip(tmp_path):
     p = _proxy(tmp_path, threshold=100)
     p._pending[2] = "tools/call"
-    rows = [{"id": i, "name": f"n{i}"} for i in range(20)]
+    rows = [{"id": i, "name": f"n{i}"} for i in range(60)]  # over INLINE_MAX_ROWS
     msg = _tool_call_response(json.dumps(rows))
     out = p._maybe_rewrite_response(msg)
     handle_id = json.loads(out["result"]["content"][0]["text"])["result"]["handle"]
@@ -111,7 +111,7 @@ def test_handle_aggregate_count_by_group(tmp_path):
     p = _proxy(tmp_path, threshold=100)
     p._pending[2] = "tools/call"
     rows = [
-        {"id": i, "state": "open" if i % 3 else "closed"} for i in range(30)
+        {"id": i, "state": "open" if i % 3 else "closed"} for i in range(60)
     ]
     msg = _tool_call_response(json.dumps(rows))
     out = p._maybe_rewrite_response(msg)
@@ -121,8 +121,8 @@ def test_handle_aggregate_count_by_group(tmp_path):
         "jmunch_aggregate", {"handle": handle_id, "op": "count", "group_by": "state"}
     )
     as_map = {g["group"]: g["value"] for g in grouped}
-    # 10 i's where i%3==0 → closed; 20 others → open
-    assert as_map == {"closed": 10, "open": 20}
+    # 20 i's where i%3==0 → closed; 40 others → open
+    assert as_map == {"closed": 20, "open": 40}
 
 
 def test_large_json_tree_is_handle_ified(tmp_path):
