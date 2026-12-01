@@ -101,6 +101,62 @@ def test_a_quoted_newline_is_one_row():
     assert table_row_count(_munch(3, multiline_cell=True)) == 3
 
 
+def _munch_two_tables(first: int, second: int, *, query: str = "q") -> str:
+    """Two tables, as jcodemunch writes them: the joined `__tables` value holds
+    a comma, so the encoder quotes it."""
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    for i in range(first):
+        w.writerow(["t", f"sym{i}", f"@1f{i}.py", i])
+    for i in range(second):
+        w.writerow(["u", f"@1f{i}.py", i])
+    quoted_query = '"' + query.replace('"', '""') + '"' if " " in query else query
+    return (
+        "#MUNCH/1 tool=search_symbols enc=gen1\n\n@1=src/pkg/\n\n"
+        f'query={quoted_query} count={first} __tables="t:symbols:name|file|line,u:files:file|n"\n\n'
+        + buf.getvalue().rstrip("\n")
+    )
+
+
+def test_every_table_of_a_multi_table_payload_is_counted(tmp_path):
+    """Review finding 1: a quoted `__tables` lost its first tag, so a
+    1,000-row first table counted as the 3 rows of the second and went inline."""
+    assert table_row_count(_munch_two_tables(30, 3)) == 33
+    assert table_row_count(_munch_two_tables(1000, 3)) == 1003
+    assert _through_proxy(tmp_path, _munch_two_tables(30, 3))
+    big = _munch_two_tables(1000, 3)
+    assert not _through_proxy(tmp_path, big)
+    assert not _through_gateway(tmp_path, big)
+
+
+def test_a_decoy_tables_key_inside_a_scalar_is_not_read():
+    """Review finding 4: `__tables=` inside an earlier quoted value."""
+    text = _munch_two_tables(30, 3, query="find __tables=z here")
+    assert table_row_count(text) == 33
+
+
+def test_a_cell_over_the_csv_limit_does_not_raise(tmp_path):
+    """Review finding 2: a cell over csv's 131,072-character field limit
+    raised out of the proxy and ended the session. It is not a table we can
+    count, so the byte rule applies."""
+    text = (
+        "#MUNCH/1 tool=t enc=gen1\n\ncount=5 __tables=t:items:name|body\n\n"
+        + "t,a," + "x" * 200_000 + "\n"
+        + "\n".join(f"t,b{i},y" for i in range(4))
+    )
+    assert table_row_count(text) is None
+    assert not _through_proxy(tmp_path, text)
+    assert not _through_gateway(tmp_path, text)
+
+
+def test_a_short_table_beside_a_large_field_is_not_exempt(tmp_path):
+    """Review finding 3: ten rows beside a 500 KB field are a 500 KB payload."""
+    text = json.dumps({"results": [{"a": i} for i in range(10)], "blob": "z" * 500_000})
+    assert table_row_count(json.loads(text)) is None
+    assert not _through_proxy(tmp_path, text)
+    assert not _through_gateway(tmp_path, text)
+
+
 def test_text_that_is_not_a_table_is_unchanged(tmp_path):
     """Only a table is exempt: a long MUNCH payload with no rows, and plain
     text whose lines happen to look like `t,...`, still become handles."""

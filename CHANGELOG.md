@@ -16,8 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   array of row objects (bare or wrapped in a dict) and in MUNCH text, the
   jcodemunch suite's compact format, whose tables its `__tables=` line
   declares. It lives in `sniffer.inline_by_rows`, which the MCP proxy and the
-  gateway both ask. A longer table, a MUNCH payload with no rows, and other
-  text are unchanged. Six existing tests built their handles from 20 to 50
+  gateway both ask. Every table of a multi-table MUNCH payload counts (its
+  `__tables` value is quoted, and read with the encoder's own quoting rule).
+  A table is exempt only when what lies outside its rows (a wrapper's other
+  fields, the MUNCH scalar line) is 2 KB or less, so ten rows beside a 500 KB
+  field still become a handle. A payload the rule cannot read, such as a cell
+  over the csv field limit, falls back to the byte rule instead of raising.
+  A longer table, a MUNCH payload with no rows, and other text are unchanged. Six existing tests built their handles from 20 to 50
   rows and now use 60.
 
 ## [0.2.4] — 2026-11-24
