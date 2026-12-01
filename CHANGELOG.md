@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-12-01
+
 ### Changed
 - A table of 50 rows or fewer passes through inline, whatever its byte size.
   A 34-row jcodemunch `list_repos` came back as a handle because its compact
